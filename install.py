@@ -160,51 +160,40 @@ def install(source_dir=None):
         "import maya_haircard_autosmooth as _hcas;"
         "_hcas.show_ui()"
     )
-    menu_code = f'''
-# === BEGIN maya_haircard_autosmooth (auto-generated, do not edit manually) ===
-import sys
-import os
-
-# Prevent stale .pyc bytecode from shadowing updated .py sources
-sys.dont_write_bytecode = True
-
-# Ensure Maya user scripts directory is in Python path
-_scripts_dir = "{_script_dir}"
-if os.path.isdir(_scripts_dir) and _scripts_dir not in sys.path:
-    sys.path.insert(0, _scripts_dir)
-
-import maya.cmds as cmds
-
-
-def _hcas_build_menu():
-    """Build the '托尼老师最爱' menu."""
-    # Remove any old menu artefacts (previous installer versions used
-    # different internal menu names: "tonyTeacherMenu", "tony_menu").
-    for _old_name in ("tony_menu", "tonyTeacherMenu"):
-        if cmds.menu(_old_name, exists=True):
-            cmds.deleteUI(_old_name)
-    cmds.menu(
-        "tony_menu",
-        label="托尼老师最爱",
-        parent="MayaWindow",
-        tearOff=True,
+    menu_code = (
+        "# === BEGIN maya_haircard_autosmooth (auto-generated, do not edit manually) ===\n"
+        "import sys, os\n"
+        "\n"
+        "sys.dont_write_bytecode = True\n"
+        "\n"
+        '_scripts_dir = "' + _script_dir + '"\n'
+        "if os.path.isdir(_scripts_dir) and _scripts_dir not in sys.path:\n"
+        "    sys.path.insert(0, _scripts_dir)\n"
+        "\n"
+        "import maya.cmds as cmds\n"
+        "import maya.utils\n"
+        "\n"
+        "def _hcas_build_menu():\n"
+        '    """Build menu. Called via executeDeferred when Maya UI is ready."""\n'
+        '    for old in ("tony_menu", "tonyTeacherMenu"):\n'
+        "        if cmds.menu(old, exists=True):\n"
+        "            cmds.deleteUI(old)\n"
+        '    cmds.menu("tony_menu", label="托尼老师最爱", parent="MayaWindow", tearOff=True)\n'
+        "    cmds.menuItem(\n"
+        '        label="发片曲率优化",\n'
+        '        command="' + menu_cmd.replace('\\', '\\\\').replace('"', '\\"') + '",\n'
+        '        parent="tony_menu",\n'
+        "    )\n"
+        '    cmds.menuItem(divider=True, parent="tony_menu")\n'
+        "    cmds.menuItem(\n"
+        '        label="帮助",\n'
+        '        command="import maya.cmds as _c; _c.confirmDialog(title=\'帮助\', message=\'拖拽 install.py 到 Maya 视口即可安装/更新。\', button=[\'OK\'])",\n'
+        '        parent="tony_menu",\n'
+        "    )\n"
+        "\n"
+        "maya.utils.executeDeferred(_hcas_build_menu)\n"
+        "# === END maya_haircard_autosmooth ===\n"
     )
-    cmds.menuItem(
-        label="发片曲率优化",
-        command="{menu_cmd}",
-        parent="tony_menu",
-    )
-    cmds.menuItem(divider=True, parent="tony_menu")
-    cmds.menuItem(
-        label="帮助",
-        command="import maya.cmds as _cmds; _cmds.confirmDialog(title='帮助', message='拖拽 install.py 到 Maya 视口即可安装/更新。', button=['OK'])",
-        parent="tony_menu",
-    )
-
-
-cmds.evalDeferred("_hcas_build_menu()")
-# === END maya_haircard_autosmooth ===
-'''
 
     if os.path.exists(user_setup):
         with open(user_setup, "r", encoding="utf-8") as f:
@@ -214,7 +203,7 @@ cmds.evalDeferred("_hcas_build_menu()")
         # absent entirely, replace/insert it safely.
         BEGIN_MARKER = "# === BEGIN maya_haircard_autosmooth"
         END_MARKER = "# === END maya_haircard_autosmooth"
-        if BEGIN_MARKER in content and "sys.path.insert(0, _sd)" in content:
+        if BEGIN_MARKER in content and "maya.utils.executeDeferred" in content:
             print(f"Already up-to-date: {user_setup}")
         elif BEGIN_MARKER in content and END_MARKER in content:
             # Replace stale block

@@ -1,0 +1,2 @@
+[permissions]
+allow = ["Bash(cd \"F:/Claude_Workspace/maya_autosmooth\" && git log --oneline -10)", "Bash(cd \"F:/Claude_Workspace/maya_autosmooth\" && git status && echo \"---\" && git diff CLAUDE.md)", "Bash(echo \"=== 搜索所有 userSetup.py ===\" && find \"/c/Users/Administrator/Documents\" \"/c/Users/Administrator/My Documents\" -name \"userSetup.py\" 2>/dev/null && echo \"=== 搜索所有 maya 版本目录 ===\" && for d in \"/c/Users/Administrator/Documents/maya\" \"/c/Users/Administrator/My Documents/maya\"; do if [ -d \"$d\" ]; then echo \"--- $d ---\"; ls -la \"$d/\"; fi; done)"]

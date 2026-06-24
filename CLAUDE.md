@@ -52,7 +52,7 @@ Normal install: **drag `install.py` into Maya viewport** — copies tool to `~/D
 | `UVDataManager` | Backup/restore UV sets. Topology-match safety check before restore. |
 | `FlowCurveGenerator` | NURBS curve generation (not exposed in UI currently). |
 | `HairCardAutoSmooth` | Orchestrator. Owns `_original_mesh_points` for reliable reset. |
-| Public API | `auto_smooth_selected(p1_iter, p2_strength)` — one-shot on current selection; `auto_smooth_mesh(mesh_name, …)` — one-shot on named mesh; `show_ui()` — open tool window |
+| Public API | `auto_smooth_selected(p1_iter=3, p2_strength=0.35)` — one-shot on current selection; `auto_smooth_mesh(mesh_name, p1_iter=3, p2_strength=0.35)` — one-shot on named mesh; `show_ui()` — open tool window |
 | UI | `create_ui()`, edit mode toggle, selection watcher, slider auto-preview, merge groups |
 | Mesh Combine | `_collect_all_poly_meshes()`, `_merge_group_poly()`, `_on_merge_selected_groups()` — merge all poly meshes in selected groups |
 | Volume Trim | `apply_center_normal_offset()`, `apply_volume_offset()`, `_update_volume_sliders_enabled()` — center-line normal offset for DOUBLE_FACE volume micro-adjustment |
@@ -368,4 +368,7 @@ face_verts = mesh_fn.getPolygonVertices(face_idx)  # MIntArray → list()
 ## Notes
 
 (add project-specific quick-facts here as needed)
+- Error: TypeError: file <maya console> line 13: Invalid flag 'list'
+- Error: TypeError: file <maya console> line 13: Invalid flag 'list'
+- Error: TypeError: file <maya console> line 9: Invalid flag 'queueLength'
 

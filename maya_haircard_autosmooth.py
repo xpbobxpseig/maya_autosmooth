@@ -27,6 +27,11 @@ except ImportError:
 
 __version__ = "9.3-centerline-offset"
 
+# Hot-reload: watch source file for changes, auto-reload when deployed
+import os as _os
+_SOURCE_FILE = _os.path.abspath(__file__) if '__file__' in dir() else None
+_SOURCE_MTIME = _os.path.getmtime(_SOURCE_FILE) if _SOURCE_FILE else 0
+
 # ============================================================
 # I18N MODULE
 # ============================================================
@@ -1347,15 +1352,11 @@ class CurvatureOptimizer:
         self.commit()  # write _vtx_pos to mesh for edge flow to operate on
         phase1_section_count = 0
         try:
-            cmds.undoInfo(openChunk=True)
-            try:
-                for p1_iter in range(phase1_iterations):
-                    count = self._run_edge_flow_pass()
-                    phase1_section_count += count
-                    if p1_iter < phase1_iterations - 1:
-                        self._sync_from_mesh()
-            finally:
-                cmds.undoInfo(closeChunk=True)
+            for p1_iter in range(phase1_iterations):
+                count = self._run_edge_flow_pass()
+                phase1_section_count += count
+                if p1_iter < phase1_iterations - 1:
+                    self._sync_from_mesh()
         except Exception as e:
             return {
                 "converged": False, "phase1_sections": 0, "phase2_rounds": 0,
@@ -1428,8 +1429,6 @@ class CurvatureOptimizer:
             return False
 
         try:
-            cmds.undoInfo(openChunk=True)
-
             num_verts = self.mesh_fn.numVertices
             vertex_array = om.MPointArray()
             for i in range(num_verts):
@@ -1441,10 +1440,8 @@ class CurvatureOptimizer:
             if self.uv_manager:
                 self.uv_manager.restore()
 
-            cmds.undoInfo(closeChunk=True)
             return True
         except Exception:
-            cmds.undoInfo(closeChunk=True)
             raise
 
     def apply_center_normal_offset(self, offset, range_val):
@@ -2524,12 +2521,8 @@ class HairCardAutoSmooth:
             self._save_smoothed_center()
         num, max_disp = self.optimizer.apply_center_normal_offset(offset, range_val)
         if num > 0:
-            cmds.undoInfo(openChunk=True)
-            try:
-                self.mesh_fn.setPoints(
-                    self.optimizer._vtx_pos, om.MSpace.kObject)
-            finally:
-                cmds.undoInfo(closeChunk=True)
+            self.mesh_fn.setPoints(
+                self.optimizer._vtx_pos, om.MSpace.kObject)
         return num, max_disp
 
     def _save_smoothed_center(self):
@@ -2567,17 +2560,9 @@ class HairCardAutoSmooth:
         """Reset mesh to original vertex positions captured at analyze time."""
         if self._original_mesh_points is None:
             return False
-        try:
-            cmds.undoInfo(openChunk=True)
-            self.mesh_fn.setPoints(self._original_mesh_points, om.MSpace.kObject)
-            cmds.undoInfo(closeChunk=True)
-            # Discard optimizer — its internal state may be stale.
-            # Next optimize() call will create a fresh one.
-            self.optimizer = None
-            return True
-        except Exception:
-            cmds.undoInfo(closeChunk=True)
-            raise
+        self.mesh_fn.setPoints(self._original_mesh_points, om.MSpace.kObject)
+        self.optimizer = None
+        return True
 
     def generate_curves(self, num_cvs=6):
         """Generate NURBS flow curves along the center chain."""
@@ -2827,6 +2812,7 @@ def create_ui():
 
     # Start selection-change watcher (deselection detection)
     _start_sel_watcher()
+    _start_hot_reload_watcher()
 
 
 # ============================================================
@@ -2856,6 +2842,65 @@ def _stop_sel_watcher():
             pass
         _ui_state["sel_job"] = None
         _ui_state["sel_debounce"] = False
+
+
+_hot_reload_active = False  # Flag to stop the deferred loop
+
+
+def _start_hot_reload_watcher():
+    """Start a deferred-loop that checks for source file changes every idle cycle.
+    When a change is detected, auto-closes the UI, reloads the module, and
+    reopens — no manual restart needed.
+    """
+    global _hot_reload_active
+    _hot_reload_active = True
+    cmds.evalDeferred(_do_hot_reload_check, lowestPriority=True)
+
+
+def _stop_hot_reload_watcher():
+    """Stop the hot-reload watcher loop."""
+    global _hot_reload_active
+    _hot_reload_active = False
+
+
+def _do_hot_reload_check():
+    """Check if source file was modified since module loaded; reload if so."""
+    global _SOURCE_MTIME, _SOURCE_FILE, _hot_reload_active
+    if not _hot_reload_active:
+        return
+    if _SOURCE_FILE:
+        try:
+            mtime = _os.path.getmtime(_SOURCE_FILE)
+        except Exception:
+            mtime = 0
+        if mtime > _SOURCE_MTIME:
+            # File changed — hot reload
+            print("[HCAS] Source file updated, auto-reloading...")
+            _hot_reload_active = False  # Stop this loop
+            _stop_sel_watcher()
+            # Re-enable undo if in edit mode before reloading
+            if _ui_state.get("edit_mode", False):
+                try:
+                    cmds.undoInfo(state=True)
+                except Exception:
+                    pass
+            # Close window
+            win = _ui_state.get("window")
+            if win and cmds.window(win, exists=True):
+                cmds.deleteUI(win)
+            # Purge module from sys.modules
+            import sys
+            for mod in list(sys.modules):
+                if "maya_haircard_autosmooth" in mod:
+                    del sys.modules[mod]
+            # Re-import
+            import maya_haircard_autosmooth as _hcas
+            _hcas.show_ui()
+            print("[HCAS] Hot reload complete!")
+            return
+    # Schedule next check
+    if _hot_reload_active:
+        cmds.evalDeferred(_do_hot_reload_check, lowestPriority=True)
 
 
 def _sel_signature():
@@ -2939,6 +2984,7 @@ def _do_sel_idle():
 def _toggle_language():
     """Toggle between Chinese and English, rebuild UI."""
     _stop_sel_watcher()
+    _stop_hot_reload_watcher()
     current = _get_lang()
     new_lang = "en" if current == "cn" else "cn"
     _set_lang(new_lang)
@@ -3011,11 +3057,16 @@ def _begin_edit():
     """Activate the tool — enable controls and start watching selection."""
     _ui_state["edit_mode"] = True
 
+    # Flush undo queue then disable it. No undo entries survive into the
+    # edit session. Reset relies on _original_mesh_points captured at init.
+    cmds.flushUndo()
+    cmds.undoInfo(state=False)
+
     cmds.button(_ui_state["edit_btn"], edit=True,
                 label=_t("end_edit"),
                 backgroundColor=(0.55, 0.3, 0.3))
     _set_controls_enabled(True)
-    print("Edit mode ON — select a hair card mesh to begin")
+    print("Edit mode ON — undo flushed & disabled, select a hair card mesh to begin")
 
     # Auto-analyze current selection if any
     _sel_analyze()
@@ -3029,6 +3080,9 @@ def _end_edit():
     _ui_state["orchestrators"] = []
     _ui_state["edit_mode"] = False
     _ui_state["last_sel"] = ""
+
+    # Re-enable Maya undo
+    cmds.undoInfo(state=True)
 
     # Reset sliders to defaults
     cmds.intSliderGrp(_ui_state["phase1_iter_slider"], edit=True, value=3)
@@ -3135,6 +3189,7 @@ def _on_preview():
         return
 
     p1_iter, p2_strength, lock_root, vol_offset, vol_range = _get_params()
+    undo_before = cmds.undoInfo(q=True)
     ok = 0
     fail = 0
     for orch in orch_list:
@@ -3171,7 +3226,8 @@ def _on_preview():
             print(f"  [{orch.mesh_name}] PREVIEW FAILED: {e}")
             print(traceback.format_exc())
 
-    print(f"Preview: {ok} OK, {fail} failed ({len(orch_list)} total)")
+    undo_after = cmds.undoInfo(q=True)
+    print(f"Preview: {ok} OK, {fail} failed | undo: {undo_before} -> {undo_after} (+{undo_after - undo_before})")
 
 
 def _on_apply():
@@ -3207,14 +3263,14 @@ def _on_apply():
 def _on_reset():
     """Handle Reset button click — restores original positions on all meshes."""
     orch_list = _validate_orchestrators()
-    if orch_list:
-        for orch in orch_list:
-            try:
-                orch.reset()
-                orch.apply()
-            except Exception as e:
-                print(f"  [{orch.mesh_name}] RESET FAILED: {e}")
-        print(_t("reset_btn") + f": restored {len(orch_list)} mesh(es)")
+    if not orch_list:
+        return
+    for orch in orch_list:
+        try:
+            orch.reset()
+        except Exception as e:
+            print(f"  [{orch.mesh_name}] RESET FAILED: {e}")
+    print(_t("reset_btn") + f": restored {len(orch_list)} mesh(es)")
 
     cmds.intSliderGrp(_ui_state["phase1_iter_slider"], edit=True, value=3)
     cmds.floatSliderGrp(_ui_state["phase2_strength_slider"], edit=True, value=0.35)
@@ -3226,19 +3282,21 @@ def _on_reset():
 def _on_reset_volume():
     """Reset volume offset only — restore center chain to post-smoothing positions."""
     orch_list = _validate_orchestrators()
-    if orch_list:
-        for orch in orch_list:
-            try:
-                if orch.reset_volume_offset():
-                    print(f"  [{orch.mesh_name}] volume reset — center restored")
-            except Exception as e:
-                print(f"  [{orch.mesh_name}] VOLUME RESET FAILED: {e}")
+    if not orch_list:
+        return
+    for orch in orch_list:
+        try:
+            if orch.reset_volume_offset():
+                print(f"  [{orch.mesh_name}] volume reset — center restored")
+        except Exception as e:
+            print(f"  [{orch.mesh_name}] VOLUME RESET FAILED: {e}")
     # Reset volume sliders to defaults
     cmds.floatSliderGrp(_ui_state["volume_offset_slider"], edit=True, value=0.0)
     cmds.floatSliderGrp(_ui_state["volume_range_slider"], edit=True, value=0.5)
 
 
 _preview_pending = False
+
 
 def _on_slider_drag():
     """Handle slider drag — throttled live preview."""
@@ -3423,40 +3481,48 @@ def auto_smooth_selected(p1_iter=3, p2_strength=0.35):
         cmds.warning(_t("select_mesh_first"))
         return
 
-    for obj in sel:
-        shapes = cmds.listRelatives(obj, shapes=True, type="mesh")
-        if not shapes:
-            print(_t_fmt("skip_non_mesh", obj))
-            continue
-        try:
-            orch = HairCardAutoSmooth(obj)
-            orch.analyze_flow()
-            result = orch.optimize(
-                strength=p2_strength,
-                lock_root=True,
-                phase1_iterations=p1_iter,
-            )
-            orch.apply()
-            p1 = result.get("phase1_sections", 0)
-            status = "converged" if result["converged"] else f"edgeflow={p1}sections"
-            print(f"  {obj}: {status}")
-        except Exception as e:
-            print(f"  {obj}: ERROR - {e}")
+    cmds.undoInfo(openChunk=True, chunkName="HCAS_auto_smooth")
+    try:
+        for obj in sel:
+            shapes = cmds.listRelatives(obj, shapes=True, type="mesh")
+            if not shapes:
+                print(_t_fmt("skip_non_mesh", obj))
+                continue
+            try:
+                orch = HairCardAutoSmooth(obj)
+                orch.analyze_flow()
+                result = orch.optimize(
+                    strength=p2_strength,
+                    lock_root=True,
+                    phase1_iterations=p1_iter,
+                )
+                orch.apply()
+                p1 = result.get("phase1_sections", 0)
+                status = "converged" if result["converged"] else f"edgeflow={p1}sections"
+                print(f"  {obj}: {status}")
+            except Exception as e:
+                print(f"  {obj}: ERROR - {e}")
+    finally:
+        cmds.undoInfo(closeChunk=True)
 
 
 def auto_smooth_mesh(mesh_name, p1_iter=3, p2_strength=0.35):
     """Smooth a specific mesh by name with hybrid edge-flow + curvature guard."""
     if not MAYA_AVAILABLE:
         return None
-    orch = HairCardAutoSmooth(mesh_name)
-    orch.analyze_flow()
-    result = orch.optimize(
-        strength=p2_strength,
-        lock_root=True,
-        phase1_iterations=p1_iter,
-    )
-    orch.apply()
-    return result
+    cmds.undoInfo(openChunk=True, chunkName="HCAS_auto_smooth")
+    try:
+        orch = HairCardAutoSmooth(mesh_name)
+        orch.analyze_flow()
+        result = orch.optimize(
+            strength=p2_strength,
+            lock_root=True,
+            phase1_iterations=p1_iter,
+        )
+        orch.apply()
+        return result
+    finally:
+        cmds.undoInfo(closeChunk=True)
 
 
 def show_ui():
