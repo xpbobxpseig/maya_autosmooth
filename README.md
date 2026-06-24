@@ -2,7 +2,7 @@
 
 [![Maya](https://img.shields.io/badge/Maya-2020%2B-blue)](https://www.autodesk.com/products/maya/)
 [![Python](https://img.shields.io/badge/Python-3.x-green)](https://www.python.org/)
-[![Version](https://img.shields.io/badge/version-9.3-orange)]()
+[![Version](https://img.shields.io/badge/version-9.4-orange)]()
 
 **一键优化发片 (hair card) 模型曲率均匀度 + 中心线体量微调**
 
@@ -59,7 +59,7 @@ maya_haircard_autosmooth.show_ui()
 1. 打开工具 → 控件灰色禁用（安全状态）
 2. 选中发片 mesh → 点击 [开始编辑]
 3. 调整参数（自动实时预览）：
-   - 边缘流迭代次数 (1-10)
+   - 边缘流迭代次数 (1-50)
    - 曲率均匀度 (0-1)
    - ☑ 保持根部弯曲
 4. （双quad发片）微调体量：
@@ -169,6 +169,7 @@ python -c "import py_compile; py_compile.compile('maya_haircard_autosmooth.py', 
 
 | 版本 | 日期 | 内容 |
 |------|------|------|
+| v9.4 | 2026-06-25 | 历史节点自动清理、边缘流上限扩至50、撤销系统修复、菜单加载修复 |
 | v9.3 | 2026-06-14 | 中心线法线偏移 (体量微调) + 重置体量按钮 |
 | v9.2 | 2026-06-14 | 网格合并功能集成到 UI |
 | v9.1 | 2026-06-14 | 混合算法：边缘流 + 曲率保护，SINGLE/DOUBLE 双支持 |

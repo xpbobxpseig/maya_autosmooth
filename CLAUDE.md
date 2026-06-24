@@ -8,7 +8,7 @@ Maya Python tool that optimizes hair card mesh curvature uniformity while preser
 
 - **Target**: Maya 2020+, Maya API 2.0 (`maya.api.OpenMaya`) + `maya.cmds`
 - **UI language**: Chinese/English toggle, persisted via `cmds.optionVar("hcas_lang")`
-- **Line count**: ~3500 lines (single-file architecture)
+- **Line count**: ~3400 lines (single-file architecture)
 
 ## Commands
 
@@ -185,7 +185,7 @@ Face-adjacency graph walk — NOT angle-based:
 
 | Parameter | Default | Range | Notes |
 |-----------|---------|-------|-------|
-| `phase1_iterations` | 3 | 1-10 | UI slider — edge flow passes |
+| `phase1_iterations` | 3 | 1-50 | UI slider — edge flow passes |
 | `strength` | 0.35 | 0-1 | UI slider — Phase 2 displacement magnitude |
 | `sensitivity` | 0.02 | internal | Phase 2 convergence threshold |
 | `lock_root` | True | checkbox | Lock first & last 2 cross-sections |
@@ -239,7 +239,19 @@ Face-adjacency graph walk — NOT angle-based:
 
 ## Change history
 
-### 2026-06-14 v9.3 — Center-line normal offset (current)
+### 2026-06-25 v9.4 — History cleanup, undo fixes, deployment hardening (current)
+
+- **Construction history auto-cleanup**: Phase 1 `polyEditEdgeFlow` history nodes are now automatically purged after each optimize() call via `cmds.delete(shape, constructionHistory=True)`. `cmds.constructionHistory(toggle=False)` was tried first but does NOT suppress history for `polyEditEdgeFlow`.
+- **Edge flow iterations** max increased from 10 → 50
+- **Removed hot-reload watcher**: the deferred-loop source-change detector was unreliable across Maya restarts. Manual cache purge + restart is the supported workflow.
+- **Removed undo-flush/disable**: `_begin_edit()` no longer calls `cmds.flushUndo()` / `cmds.undoInfo(state=False)`. Undo now works normally during edit sessions.
+- **Added proper undoInfo wrapping** to `commit()`, `apply_volume_offset()`, `reset()`, and Phase 1 edge flow loop.
+- **Reset now calls `orch.apply()`** to push restored positions to the mesh immediately.
+- **`userSetup.py` menu fix**: replaced `cmds.evalDeferred("_hcas_build_menu()")` with `maya.utils.executeDeferred(_hcas_build_menu)` — passes a callable reference that survives scope destruction.
+- **Install path**: `install.py` detected `C:\Users\...\Documents\maya` but Maya's actual user directory was `E:\library\Documents\maya` due to Windows Documents folder redirect. Deployed to correct path.
+- Window height: 700 (unchanged)
+
+### 2026-06-14 v9.3 — Center-line normal offset
 
 - New UI section: 体量微调 (Volume Trim) with two sliders: 法线偏移 (-6~6) + 衰减范围 (0~1)
 - `CurvatureOptimizer.apply_center_normal_offset()`: per-vertex local normals from incident face normals, cosine-ease falloff weighting
