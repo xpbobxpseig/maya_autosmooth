@@ -10,6 +10,16 @@ Maya Python tool that optimizes hair card mesh curvature uniformity while preser
 - **UI language**: Chinese/English toggle, persisted via `cmds.optionVar("hcas_lang")`
 - **Line count**: ~3500 lines (single-file architecture)
 
+## Commands
+
+```bash
+# Syntax check (no Maya needed)
+python -c "import py_compile; py_compile.compile('maya_haircard_autosmooth.py', doraise=True)"
+
+# Run standalone unit tests (17 tests, no Maya needed)
+python test_algorithms.py
+```
+
 ## Installation & Update workflow
 
 **After ANY code change to `maya_haircard_autosmooth.py`**, the Maya `.pyc` bytecode cache **MUST** be purged. Maya imports cached `.pyc` even when the `.py` is newer. Run this in Maya Script Editor (Python tab):
@@ -42,6 +52,7 @@ Normal install: **drag `install.py` into Maya viewport** — copies tool to `~/D
 | `UVDataManager` | Backup/restore UV sets. Topology-match safety check before restore. |
 | `FlowCurveGenerator` | NURBS curve generation (not exposed in UI currently). |
 | `HairCardAutoSmooth` | Orchestrator. Owns `_original_mesh_points` for reliable reset. |
+| Public API | `auto_smooth_selected(p1_iter, p2_strength)` — one-shot on current selection; `auto_smooth_mesh(mesh_name, …)` — one-shot on named mesh; `show_ui()` — open tool window |
 | UI | `create_ui()`, edit mode toggle, selection watcher, slider auto-preview, merge groups |
 | Mesh Combine | `_collect_all_poly_meshes()`, `_merge_group_poly()`, `_on_merge_selected_groups()` — merge all poly meshes in selected groups |
 | Volume Trim | `apply_center_normal_offset()`, `apply_volume_offset()`, `_update_volume_sliders_enabled()` — center-line normal offset for DOUBLE_FACE volume micro-adjustment |
@@ -81,12 +92,12 @@ Post-smoothing micro-adjustment for DOUBLE_FACE hair cards only.
 3. Adjust 衰减范围 (Falloff Range) slider (0 ~ 1):
    - 0 = pinpoint (only center-most cross-section)
    - 1 = full-length cosine ease from center outward
-4. Root/tip locks (first/last 2 sections) always have weight 0
-5. Offset is applied after Phase 1+2 smoothing as post-processing
+4. Falloff weight = `cos(d * π/2)` where `d = |i - center| / (N/2 * range)`; sections beyond the falloff radius get weight 0
+5. Volume trim is independent of the `lock_root` checkbox — no forced root/tip locking
 ```
 
 **Details:**
-- Per-vertex local normals: average of incident face normals via `MFnMesh.getFaceNormal()`
+- Per-vertex local normals: average of incident face normals, computed via cross product `(p1-p0)^(p2-p0)` from `getPolygonVertices()` (MFnMesh has no `getFaceNormal()` in API 2.0)
 - Cosine-ease falloff: `weight = cos(d * π/2)` where `d = |i - center| / (N/2 * range)`
 - Only enabled when DOUBLE_FACE is detected (`has_double_face` flag in `_ui_state`)
 - SINGLE_FACE cards: sliders are greyed out
@@ -353,3 +364,8 @@ mesh_fn.setUVs(u_array, v_array)
 # Face vertices
 face_verts = mesh_fn.getPolygonVertices(face_idx)  # MIntArray → list()
 ```
+
+## Notes
+
+(add project-specific quick-facts here as needed)
+
